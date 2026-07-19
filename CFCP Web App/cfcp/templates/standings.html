@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Standings{% endblock %}
+{% block content %}
+
+<div x-data="standingsBoard()" x-cloak>
+  <header class="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="font-cond uppercase tracking-[0.3em] text-amber text-sm">{% if season_year %}{{ season_year }} Season{% else %}Season{% endif %}</p>
+      <h1 class="font-display text-3xl sm:text-4xl mt-1">League Standings</h1>
+    </div>
+    <div class="flex items-center gap-2">
+      <label for="weekSel" class="font-cond uppercase tracking-wider text-chalk/60">Show week</label>
+      <select id="weekSel" x-model="selectedWeek"
+              class="rounded bg-turf-deep border border-turf-line px-3 py-2 text-chalk focus:outline-none focus:ring-2 focus:ring-amber">
+        <option value="current">Current ({{ current_week if current_week is not none else '—' }})</option>
+        <template x-for="w in weeks" :key="w">
+          <option :value="w" x-text="'Week ' + w"></option>
+        </template>
+      </select>
+    </div>
+  </header>
+
+  {% if not standings_json %}
+    <p class="text-center text-chalk/60 py-16">No results yet — standings appear once games go final.</p>
+  {% else %}
+  <div class="overflow-x-auto bg-turf border border-turf-line rounded-xl">
+    <table class="w-full text-left">
+      <thead class="bg-turf-deep font-cond uppercase tracking-wider text-chalk/70 text-sm">
+        <tr>
+          <th class="px-4 py-3 w-16">Rank</th>
+          <th class="px-4 py-3">Player</th>
+          <th class="px-4 py-3 text-right">Week <span x-text="displayWeek() ?? '—'"></span> Points</th>
+          <th class="px-4 py-3 text-right">Season Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="(row, i) in rows()" :key="row.user_id">
+          <tr class="border-t border-turf-line/60" :class="i === 0 ? 'bg-amber/10' : ''">
+            <td class="px-4 py-3 font-display text-lg" x-text="row.rank"></td>
+            <td class="px-4 py-3 font-semibold">
+              <span x-text="row.username"></span>
+              <span x-show="i === 0" class="ml-2 text-amber font-cond uppercase tracking-wider text-xs">Leader</span>
+            </td>
+            <td class="px-4 py-3 text-right font-cond text-lg" x-text="weekPoints(row)"></td>
+            <td class="px-4 py-3 text-right font-cond text-lg font-bold text-amber" x-text="row.total"></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+function standingsBoard() {
+  return {
+    standings: {{ standings_json | tojson }},
+    weeks: {{ weeks | tojson }},
+    currentWeek: {{ current_week | tojson }},
+    selectedWeek: 'current',
+    displayWeek() {
+      if (this.selectedWeek === 'current') return this.currentWeek;
+      return parseInt(this.selectedWeek, 10);
+    },
+    weekPoints(row) {
+      const w = this.displayWeek();
+      return (w != null && row.weekly[w] !== undefined) ? row.weekly[w] : 0;
+    },
+    rows() {
+      const w = this.displayWeek();
+      const copy = [...this.standings];
+      if (this.selectedWeek !== 'current') {
+        copy.sort((a, b) => (b.weekly[w] || 0) - (a.weekly[w] || 0) || a.username.localeCompare(b.username));
+        return copy.map((r, i) => ({ ...r, rank: i + 1 }));
+      }
+      return copy; // already ranked by season total server-side
+    },
+  };
+}
+</script>
+{% endblock %}

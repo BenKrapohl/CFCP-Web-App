@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+
+<div x-data="adminPanel()" x-cloak>
+  <header class="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="font-cond uppercase tracking-[0.3em] text-amber text-sm">League Office</p>
+      <h1 class="font-display text-3xl sm:text-4xl mt-1">Admin Control Panel</h1>
+      {% if season_year is not none %}
+        <p class="text-chalk/60 mt-1">Season {{ season_year }} · Week {{ week_number }}</p>
+      {% endif %}
+    </div>
+    <button @click="forceSync()" :disabled="syncing"
+            class="bg-amber text-turf-deep font-cond font-bold uppercase tracking-widest px-6 py-2.5 rounded hover:bg-amber-dim transition-colors disabled:opacity-50">
+      <span x-text="syncing ? 'Syncing…' : 'Force ESPN sync'"></span>
+    </button>
+  </header>
+
+  <!-- Toast -->
+  <div x-show="toast.show" x-transition class="fixed bottom-6 right-6 z-50 max-w-sm rounded-lg px-5 py-3 shadow-2xl border"
+       :class="toast.error ? 'bg-flag text-chalk border-flag' : 'bg-turf-deep text-chalk border-amber'">
+    <p class="font-semibold" x-text="toast.msg"></p>
+  </div>
+
+  <!-- Game management -->
+  <section class="mb-12">
+    <h2 class="font-display text-xl mb-4">Game Management</h2>
+    <div class="overflow-x-auto bg-turf border border-turf-line rounded-xl">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-turf-deep font-cond uppercase tracking-wider text-chalk/70">
+          <tr>
+            <th class="px-4 py-3">Matchup</th>
+            <th class="px-4 py-3">Kickoff (UTC)</th>
+            <th class="px-4 py-3">Status</th>
+            <th class="px-4 py-3">Lock</th>
+            <th class="px-4 py-3">Score Override</th>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-for="g in games" :key="g.id">
+            <tr class="border-t border-turf-line/60 align-middle">
+              <td class="px-4 py-3 font-semibold">
+                <span x-text="g.away_team"></span> <span class="text-chalk/40">@</span> <span x-text="g.home_team"></span>
+              </td>
+              <td class="px-4 py-3 text-chalk/70" x-text="g.kickoff_time.replace('T',' ').replace('Z','')"></td>
+              <td class="px-4 py-3">
+                <span class="font-cond uppercase tracking-wider"
+                      :class="g.status === 'STATUS_FINAL' ? 'text-chalk' : (g.status === 'STATUS_IN_PROGRESS' ? 'text-amber' : 'text-chalk/60')"
+                      x-text="g.status.replace('STATUS_','')"></span>
+                <span class="block text-chalk/60" x-show="g.status !== 'STATUS_SCHEDULED'" x-text="g.away_score + ' – ' + g.home_score"></span>
+              </td>
+              <td class="px-4 py-3">
+                <select @change="setLock(g, $event.target.value)"
+                        class="rounded bg-turf-deep border border-turf-line px-2 py-1.5 text-chalk focus:outline-none focus:ring-2 focus:ring-amber">
+                  <option value="auto" :selected="!g.lock_override">Auto (clock)</option>
+                  <option value="locked" :selected="g.lock_override === 'locked'">Force locked</option>
+                  <option value="unlocked" :selected="g.lock_override === 'unlocked'">Force open</option>
+                </select>
+              </td>
+              <td class="px-4 py-3">
+                <div class="flex items-center gap-1.5">
+                  <input type="number" min="0" x-model.number="g._away" :placeholder="g.away_score"
+                         class="w-16 rounded bg-turf-deep border border-turf-line px-2 py-1.5 text-chalk" title="Away score">
+                  <span class="text-chalk/40">–</span>
+                  <input type="number" min="0" x-model.number="g._home" :placeholder="g.home_score"
+                         class="w-16 rounded bg-turf-deep border border-turf-line px-2 py-1.5 text-chalk" title="Home score">
+                  <label class="flex items-center gap-1 text-xs text-chalk/70 ml-1">
+                    <input type="checkbox" x-model="g._final" class="accent-amber"> Final
+                  </label>
+                  <button @click="overrideScore(g)"
+                          class="ml-1 bg-turf-deep border border-amber text-amber font-cond uppercase tracking-wider px-3 py-1.5 rounded hover:bg-amber hover:text-turf-deep transition-colors">
+                    Apply
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Picks matrix -->
+  <section>
+    <h2 class="font-display text-xl mb-1">Weekly Picks Matrix</h2>
+    <p class="text-chalk/60 text-sm mb-4">Picks for games that haven't kicked off stay masked — even from the league office.</p>
+    <div class="overflow-x-auto bg-turf border border-turf-line rounded-xl">
+      <table class="text-left text-sm min-w-full">
+        <thead class="bg-turf-deep font-cond uppercase tracking-wider text-chalk/70">
+          <tr>
+            <th class="px-4 py-3 sticky left-0 bg-turf-deep">Player</th>
+            <template x-for="g in games" :key="'h' + g.id">
+              <th class="px-3 py-3 whitespace-nowrap" x-text="g.away_team.split(' ').pop() + ' @ ' + g.home_team.split(' ').pop()"></th>
+            </template>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-for="u in users" :key="u.id">
+            <tr class="border-t border-turf-line/60">
+              <td class="px-4 py-2.5 font-semibold sticky left-0 bg-turf" x-text="u.username"></td>
+              <template x-for="g in games" :key="u.id + g.id">
+                <td class="px-3 py-2.5 whitespace-nowrap">
+                  <template x-if="!g.locked">
+                    <span class="text-chalk/30" :title="cell(u, g) ? 'Submitted (hidden until kickoff)' : 'No pick yet'"
+                          x-text="cell(u, g) ? '🔒 hidden' : '—'"></span>
+                  </template>
+                  <template x-if="g.locked">
+                    <span>
+                      <template x-if="cell(u, g) && cell(u, g).is_auto_forfeit">
+                        <span class="text-flag font-cond uppercase" x-text="'forfeit (' + cell(u, g).confidence_points + ')'"></span>
+                      </template>
+                      <template x-if="cell(u, g) && !cell(u, g).is_auto_forfeit">
+                        <span>
+                          <span x-text="teamName(g, cell(u, g).predicted_winner_id)"></span>
+                          <span class="text-amber font-cond font-bold" x-text="' · ' + cell(u, g).confidence_points"></span>
+                        </span>
+                      </template>
+                      <template x-if="!cell(u, g)">
+                        <span class="text-chalk/30">—</span>
+                      </template>
+                    </span>
+                  </template>
+                </td>
+              </template>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+function adminPanel() {
+  return {
+    games: {{ games_json | tojson }},
+    users: {{ users_json | tojson }},
+    picks: {{ picks_json | tojson }},
+    syncing: false,
+    toast: { show: false, msg: '', error: false, timer: null },
+
+    cell(u, g) {
+      return (this.picks[u.id] || {})[g.id] || null;
+    },
+    teamName(g, teamId) {
+      if (teamId === g.home_team_id) return g.home_team;
+      if (teamId === g.away_team_id) return g.away_team;
+      return '?';
+    },
+    showToast(msg, error = false) {
+      clearTimeout(this.toast.timer);
+      this.toast = { show: true, msg, error, timer: setTimeout(() => this.toast.show = false, 4000) };
+    },
+    async forceSync() {
+      this.syncing = true;
+      try {
+        const res = await fetch('/admin/sync', { method: 'POST' });
+        const data = await res.json();
+        if (data.ok) {
+          this.showToast(`Synced ${data.games} games for week ${data.week_number}. Reloading…`);
+          setTimeout(() => location.reload(), 1200);
+        } else {
+          this.showToast('Sync failed: ' + (data.error || 'unknown error'), true);
+        }
+      } catch (e) {
+        this.showToast('Sync request failed.', true);
+      } finally {
+        this.syncing = false;
+      }
+    },
+    async setLock(g, mode) {
+      const body = new URLSearchParams({ mode });
+      const res = await fetch(`/admin/game/${g.id}/lock`, { method: 'POST', body });
+      if (res.ok) {
+        const data = await res.json();
+        g.lock_override = data.lock_override;
+        this.showToast(`Lock mode for ${g.away_team} @ ${g.home_team}: ${mode}.`);
+        setTimeout(() => location.reload(), 900);
+      } else {
+        this.showToast('Could not update lock mode.', true);
+      }
+    },
+    async overrideScore(g) {
+      const body = new URLSearchParams({
+        home_score: (g._home ?? g.home_score) || 0,
+        away_score: (g._away ?? g.away_score) || 0,
+        make_final: g._final ? 'true' : 'false',
+      });
+      const res = await fetch(`/admin/game/${g.id}/score`, { method: 'POST', body });
+      if (res.ok) {
+        this.showToast('Score updated. Reloading…');
+        setTimeout(() => location.reload(), 900);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        this.showToast(data.detail || 'Score update failed.', true);
+      }
+    },
+  };
+}
+</script>
+{% endblock %}

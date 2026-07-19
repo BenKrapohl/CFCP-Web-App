@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Confidence Picks{% endblock %} · CFCP League</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Graduate&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            turf:   { DEFAULT: '#10381F', deep: '#0A2716', line: '#1C4A2C' },
+            chalk:  '#F4F2EA',
+            amber:  { DEFAULT: '#FFB81C', dim: '#D99C15' },
+            flag:   '#C4452E',
+          },
+          fontFamily: {
+            display: ['Graduate', 'serif'],
+            body: ['Barlow', 'sans-serif'],
+            cond: ['"Barlow Condensed"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <style>
+    body { background-color: #0A2716; background-image: repeating-linear-gradient(90deg, transparent 0, transparent 119px, rgba(244,242,234,0.045) 119px, rgba(244,242,234,0.045) 121px); }
+    .yardline { border-top: 2px solid rgba(244,242,234,0.12); }
+    [x-cloak] { display: none !important; }
+    select option:disabled { color: #8a8a8a; }
+  </style>
+</head>
+<body class="min-h-screen font-body text-chalk antialiased">
+  <nav class="bg-turf-deep/90 backdrop-blur border-b-2 border-amber/60 sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+      <a href="/dashboard" class="flex items-center gap-3 group">
+        <span class="inline-block w-0 h-0 border-y-[11px] border-y-transparent border-l-[22px] border-l-amber group-hover:border-l-chalk transition-colors"></span>
+        <span class="font-display text-lg sm:text-xl tracking-wide text-chalk">Confidence Picks</span>
+      </a>
+      <div class="flex items-center gap-1 sm:gap-2 font-cond text-base sm:text-lg uppercase tracking-wider">
+        {% if user %}
+          <a href="/dashboard" class="px-3 py-1.5 rounded hover:bg-turf-line transition-colors">My Board</a>
+          <a href="/standings" class="px-3 py-1.5 rounded hover:bg-turf-line transition-colors">Standings</a>
+          {% if user.role == 'admin' %}
+            <a href="/admin" class="px-3 py-1.5 rounded text-amber hover:bg-turf-line transition-colors">Admin</a>
+          {% endif %}
+          <span class="hidden sm:inline text-chalk/50 px-2">|</span>
+          <span class="hidden sm:inline text-chalk/70 normal-case font-body text-sm">{{ user.username }}</span>
+          <a href="/logout" class="px-3 py-1.5 rounded hover:bg-turf-line transition-colors">Log out</a>
+        {% else %}
+          <a href="/standings" class="px-3 py-1.5 rounded hover:bg-turf-line transition-colors">Standings</a>
+          <a href="/login" class="px-3 py-1.5 rounded hover:bg-turf-line transition-colors">Log in</a>
+          <a href="/register" class="px-3 py-1.5 rounded bg-amber text-turf-deep font-bold hover:bg-amber-dim transition-colors">Join the league</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-6xl mx-auto px-4 py-8">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="yardline mt-16 py-6 text-center font-cond uppercase tracking-widest text-chalk/40 text-sm">
+    College Football Confidence Picks · Data via ESPN public API
+  </footer>
+</body>
+</html>

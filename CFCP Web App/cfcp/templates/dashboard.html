@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}My Board{% endblock %}
+{% block content %}
+
+{% if season_year is none %}
+  <div class="text-center py-24">
+    <h1 class="font-display text-3xl mb-4">No slate loaded yet</h1>
+    <p class="text-chalk/60">The ESPN sync hasn't pulled a week of games. Check back shortly{% if user.role == 'admin' %}, or force a sync from the <a href="/admin" class="text-amber hover:underline">admin panel</a>{% endif %}.</p>
+  </div>
+{% else %}
+
+<div x-data="pickBoard()" x-cloak>
+  <!-- Week header -->
+  <header class="mb-8">
+    <p class="font-cond uppercase tracking-[0.3em] text-amber text-sm">{{ season_year }} Season</p>
+    <h1 class="font-display text-3xl sm:text-4xl mt-1">Week {{ week_number }} Board</h1>
+    <p class="text-chalk/60 mt-2">
+      Pick every winner, then rank your confidence from <span class="text-chalk font-semibold">1</span> (least sure)
+      to <span class="text-chalk font-semibold">{{ n_games }}</span> (lock of the week). Every number gets used exactly once.
+    </p>
+  </header>
+
+  <!-- Status bar -->
+  <div class="sticky top-[62px] z-30 bg-turf-deep/95 backdrop-blur border border-turf-line rounded-lg px-4 py-3 mb-6 flex flex-wrap items-center gap-x-6 gap-y-2">
+    <div class="font-cond uppercase tracking-wider">
+      <span class="text-amber font-bold" x-text="completeCount()"></span><span class="text-chalk/60"> / {{ n_games }} games set</span>
+    </div>
+    <template x-if="burned.length">
+      <div class="font-cond uppercase tracking-wider text-flag">
+        Forfeited points: <span x-text="burned.join(', ')"></span>
+      </div>
+    </template>
+    <div class="ml-auto flex items-center gap-3">
+      <span class="text-sm text-chalk/60" x-show="dirty">Unsaved changes</span>
+      <button @click="save()" :disabled="saving"
+              class="bg-amber text-turf-deep font-cond font-bold uppercase tracking-widest px-6 py-2 rounded hover:bg-amber-dim transition-colors disabled:opacity-50">
+        <span x-text="saving ? 'Saving…' : 'Save picks'"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div x-show="toast.show" x-transition class="fixed bottom-6 right-6 z-50 max-w-sm rounded-lg px-5 py-3 shadow-2xl border"
+       :class="toast.error ? 'bg-flag text-chalk border-flag' : 'bg-turf-deep text-chalk border-amber'">
+    <p class="font-semibold" x-text="toast.msg"></p>
+  </div>
+
+  <!-- Game list -->
+  <div class="space-y-4">
+    <template x-for="g in games" :key="g.id">
+      <div class="bg-turf border rounded-xl overflow-hidden transition-colors"
+           :class="g.locked ? 'border-turf-line opacity-95' : (picks[g.id]?.points && picks[g.id]?.winner ? 'border-amber/50' : 'border-turf-line')">
+        <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-4 p-4 sm:p-5 items-center">
+
+          <!-- Matchup -->
+          <div>
+            <div class="flex items-center gap-2 text-xs font-cond uppercase tracking-wider text-chalk/50 mb-2">
+              <span x-text="kickoffLabel(g)"></span>
+              <span x-show="g.status === 'STATUS_IN_PROGRESS'" class="text-amber font-bold">● Live</span>
+              <span x-show="g.final" class="text-chalk/80 font-bold">Final</span>
+              <span x-show="g.locked && !g.final && g.status !== 'STATUS_IN_PROGRESS'" class="text-flag font-bold">Locked</span>
+            </div>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <!-- Away -->
+              <button type="button" @click="setWinner(g, g.away_team_id)" :disabled="g.locked"
+                      class="flex items-center gap-2 rounded-lg border px-3 py-2 flex-1 text-left transition-colors disabled:cursor-not-allowed"
+                      :class="teamBtnClass(g, g.away_team_id)">
+                <img :src="g.away_logo" alt="" class="w-8 h-8 object-contain" onerror="this.style.visibility='hidden'">
+                <span class="font-semibold" x-text="g.away_team"></span>
+                <span class="ml-auto font-cond text-xl font-bold" x-show="g.locked" x-text="g.away_score"></span>
+              </button>
+              <span class="text-chalk/40 font-cond uppercase text-center">at</span>
+              <!-- Home -->
+              <button type="button" @click="setWinner(g, g.home_team_id)" :disabled="g.locked"
+                      class="flex items-center gap-2 rounded-lg border px-3 py-2 flex-1 text-left transition-colors disabled:cursor-not-allowed"
+                      :class="teamBtnClass(g, g.home_team_id)">
+                <img :src="g.home_logo" alt="" class="w-8 h-8 object-contain" onerror="this.style.visibility='hidden'">
+                <span class="font-semibold" x-text="g.home_team"></span>
+                <span class="ml-auto font-cond text-xl font-bold" x-show="g.locked" x-text="g.home_score"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Confidence selector: jersey-number chip -->
+          <div class="flex items-center gap-3 md:flex-col md:gap-1 md:w-28">
+            <label class="font-cond uppercase tracking-wider text-xs text-chalk/50">Confidence</label>
+            <template x-if="picks[g.id]?.forfeit">
+              <div class="w-16 h-16 rounded-lg bg-flag/20 border-2 border-flag flex items-center justify-center">
+                <span class="font-display text-2xl text-flag" x-text="picks[g.id].points"></span>
+              </div>
+            </template>
+            <template x-if="!picks[g.id]?.forfeit">
+              <select :disabled="g.locked" @change="setPoints(g, $event.target.value)"
+                      class="w-20 h-16 rounded-lg bg-turf-deep border-2 text-center font-display text-2xl text-chalk focus:outline-none focus:ring-2 focus:ring-amber disabled:opacity-60"
+                      :class="picks[g.id]?.points ? 'border-amber' : 'border-turf-line'">
+                <option value="" :selected="!picks[g.id]?.points">—</option>
+                <template x-for="v in allPoints" :key="v">
+                  <option :value="v"
+                          :selected="picks[g.id]?.points === v"
+                          :disabled="!isAvailable(v, g.id)"
+                          x-text="v"></option>
+                </template>
+              </select>
+            </template>
+            <p x-show="picks[g.id]?.forfeit" class="text-xs text-flag font-cond uppercase tracking-wider">Forfeited</p>
+          </div>
+        </div>
+
+        <!-- Result strip for finals -->
+        <template x-if="g.final && picks[g.id] && !picks[g.id].forfeit">
+          <div class="px-5 py-2 font-cond uppercase tracking-wider text-sm border-t"
+               :class="picks[g.id].winner === g.winner_team_id ? 'bg-amber/10 text-amber border-amber/30' : 'bg-flag/10 text-flag border-flag/30'">
+            <span x-text="picks[g.id].winner === g.winner_team_id ? '+' + picks[g.id].points + ' points won' : '0 points — wrong side'"></span>
+          </div>
+        </template>
+      </div>
+    </template>
+  </div>
+</div>
+
+<script>
+function pickBoard() {
+  const games = {{ games_json | tojson }};
+  const serverPicks = {{ my_picks_json | tojson }};
+  const burned = {{ burned_json | tojson }};
+  const n = {{ n_games }};
+
+  const picks = {};
+  for (const [gid, p] of Object.entries(serverPicks)) {
+    picks[gid] = { winner: p.predicted_winner_id, points: p.confidence_points, forfeit: p.is_auto_forfeit };
+  }
+
+  return {
+    games, picks, burned, n,
+    allPoints: Array.from({ length: n }, (_, i) => i + 1),
+    dirty: false,
+    saving: false,
+    toast: { show: false, msg: '', error: false, timer: null },
+
+    usedPoints(exceptGameId = null) {
+      const used = new Set(this.burned);
+      for (const [gid, p] of Object.entries(this.picks)) {
+        if (gid !== exceptGameId && p.points) used.add(p.points);
+      }
+      return used;
+    },
+    isAvailable(v, gameId) {
+      return !this.usedPoints(gameId).has(v);
+    },
+    completeCount() {
+      return Object.values(this.picks).filter(p => p.points && (p.winner || p.forfeit)).length;
+    },
+    teamBtnClass(g, teamId) {
+      const picked = this.picks[g.id]?.winner === teamId;
+      if (g.final) {
+        if (picked && teamId === g.winner_team_id) return 'bg-amber/15 border-amber';
+        if (picked) return 'bg-flag/15 border-flag';
+        return 'bg-turf-deep border-turf-line';
+      }
+      return picked
+        ? 'bg-amber/15 border-amber'
+        : 'bg-turf-deep border-turf-line hover:border-chalk/40';
+    },
+    kickoffLabel(g) {
+      const d = new Date(g.kickoff_time);
+      return d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    },
+    setWinner(g, teamId) {
+      if (g.locked) return;
+      if (!this.picks[g.id]) this.picks[g.id] = { winner: null, points: null, forfeit: false };
+      this.picks[g.id].winner = teamId;
+      this.dirty = true;
+    },
+    setPoints(g, value) {
+      const v = parseInt(value, 10);
+      if (!this.picks[g.id]) this.picks[g.id] = { winner: null, points: null, forfeit: false };
+      if (!v) { this.picks[g.id].points = null; this.dirty = true; return; }
+      if (this.burned.includes(v)) {
+        this.showToast(`Point value ${v} was forfeited this week and can't be used.`, true);
+        this.picks[g.id].points = null;
+        return;
+      }
+      if (!this.isAvailable(v, g.id)) {
+        this.showToast(`You've already put ${v} on another game. Each value is used once.`, true);
+        this.picks[g.id].points = null;
+        return;
+      }
+      this.picks[g.id].points = v;
+      this.dirty = true;
+    },
+    showToast(msg, error = false) {
+      clearTimeout(this.toast.timer);
+      this.toast = { show: true, msg, error, timer: setTimeout(() => this.toast.show = false, 4000) };
+    },
+    async save() {
+      const payload = [];
+      for (const g of this.games) {
+        if (g.locked) continue;
+        const p = this.picks[g.id];
+        if (p && p.winner && p.points) {
+          payload.push({ game_id: g.id, predicted_winner_id: p.winner, confidence_points: p.points });
+        } else if (p && (p.winner || p.points)) {
+          this.showToast('Every game needs both a winner and a confidence value before saving.', true);
+          return;
+        }
+      }
+      this.saving = true;
+      try {
+        const res = await fetch('/api/v1/picks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ picks: payload }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          this.showToast(data.detail || 'Save failed.', true);
+        } else {
+          this.dirty = false;
+          this.showToast(`Saved ${data.saved} pick${data.saved === 1 ? '' : 's'}.`);
+        }
+      } catch (e) {
+        this.showToast('Network error — picks not saved.', true);
+      } finally {
+        this.saving = false;
+      }
+    },
+  };
+}
+</script>
+{% endif %}
+{% endblock %}

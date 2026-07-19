@@ -1,0 +1,8 @@
+1. fix admin permissions where it can be set from the start who the admin in. As well admin should be able to add more admins
+2. Fix leaderboards to have both an option to see current week, and each week in the season. But also a season long leaderboard. 
+    - season leaderboard should show points from every week, total score which is how 1st to last place is sorted, and total correctly picked games. 
+    - weekly leaderboard should show total points for the week for each player and the total number of games picked correctly. And should show a list of each matchup and show how many players picked each side of the said matchup. 
+3. When on the leaderboards players should be able to view other players picks at any point. This should be displayed in a clean view. 
+4. When players are looking at the current board / weekly schedule they should be able to see betting lines, and view the ESPN matchup page that can be given through the API.
+    
+    
